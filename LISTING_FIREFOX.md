@@ -125,6 +125,18 @@ The Firefox package is produced at packages/firefox/dist/ and matches the upload
 
 > Paste the latest entry into the version's "Release notes" / "What's new" field. Newest first.
 
+### v1.2.0
+
+```
+New clock button in the popup header reopens every PR tab in the group at once, so closing the group no longer hides its PRs until each is reopened one by one. New PR tabs open directly at the front of the tab strip instead of appearing at the end and jumping. Fixes the group never moving to the front in Firefox when the window has pinned tabs.
+```
+
+### v1.1.0
+
+```
+The "Pull requests" tab group now moves to the front of the tab strip, right after any pinned tabs, every time it opens new tabs.
+```
+
 ### v1.0.0
 
 ```
