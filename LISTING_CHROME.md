@@ -108,6 +108,12 @@ If we don't have these yet, skip them; they can be added in a later edit without
 
 > CWS shows version notes on the item's update. Paste the latest entry as plain text. Newest first.
 
+### v1.3.0
+
+```
+New Pause setting stops refreshes and tab changes until you resume, from the settings page or the popup. The popup's sections can be reordered by dragging the rows of the Sections table in settings. Fixes PR tabs being opened again and again in Firefox when a tab had not started loading, for example after the computer woke from sleep.
+```
+
 ### v1.2.0
 
 ```

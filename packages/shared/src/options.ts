@@ -106,8 +106,10 @@ function sectionRow(id: SectionId): HTMLTableRowElement {
   row.dataset.section = id;
   row.draggable = true;
 
-  const handle = el("button", "drag-handle", "⠿");
-  handle.type = "button";
+  // Firefox never starts a drag on a <button>.
+  const handle = el("span", "drag-handle", "⠿");
+  handle.tabIndex = 0;
+  handle.setAttribute("role", "button");
   handle.title = msg("moveSection", name);
   handle.setAttribute("aria-label", msg("moveSection", name));
   handle.addEventListener("keydown", (event) => {

@@ -517,9 +517,8 @@ table.sections tr.dragging {
   opacity: 0.4;
 }
 
-button.drag-handle {
+.drag-handle {
   padding: 0 4px;
-  background: transparent;
+  border-radius: 6px;
   color: var(--fg-soft);
-  cursor: grab;
 }
