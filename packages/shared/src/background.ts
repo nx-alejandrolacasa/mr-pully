@@ -78,8 +78,8 @@ export function runBackground(target: Platform): void {
   });
 
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-    if (changeInfo.url === undefined && changeInfo.groupId === undefined) return;
-    void serialized(() => tabUpdated(tabId, changeInfo));
+    if (changeInfo.groupId === undefined) return;
+    void serialized(() => tabGroupChanged(tabId, changeInfo.groupId));
   });
 
   chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
@@ -183,6 +183,7 @@ async function sync(): Promise<void> {
     tabs,
     groups,
     managed: session.managed,
+    opened: session.opened,
     group: session.group,
     groupStatus: session.groupStatus,
     pendingRemoval: session.pendingRemoval,
@@ -197,10 +198,10 @@ async function sync(): Promise<void> {
     await writeSession({ closingByUs: [...session.closingByUs, ...plan.close] });
     await chrome.tabs.remove(plan.close).catch(() => {});
   }
-  const { managed, group } = await openTabs(plan, settings);
+  const { managed, opened, group } = await openTabs(plan, settings);
   const groupStatus = group && plan.groupStatus.kind === "empty" ? { kind: "ok" as const } : plan.groupStatus;
 
-  await writeSession({ managed, group, groupStatus, pendingRemoval: plan.pendingRemoval });
+  await writeSession({ managed, opened, group, groupStatus, pendingRemoval: plan.pendingRemoval });
   if (JSON.stringify(plan.dismissed) !== JSON.stringify(local.dismissed)) await writeLocal({ dismissed: plan.dismissed });
   await scheduleRemoval(groupStatus.kind === "ok" ? plan.pendingRemoval : {});
   await updateBadge(session.inbox, groupStatus, settings);
@@ -231,11 +232,14 @@ async function readBrowser(): Promise<{ tabs: TabInfo[]; groups: GroupInfo[]; la
   return { tabs, groups, ...(lastFocusedWindowId !== undefined ? { lastFocusedWindowId } : {}) };
 }
 
-async function openTabs(plan: SyncPlan, settings: Settings): Promise<{ managed: SyncPlan["managed"]; group?: StoredGroup }> {
+type OpenedState = Pick<SyncPlan, "managed" | "opened"> & { group?: StoredGroup };
+
+async function openTabs(plan: SyncPlan, settings: Settings): Promise<OpenedState> {
   const managed = { ...plan.managed };
+  const opened = { ...plan.opened };
   let group = plan.group;
   const windowId = plan.openInWindowId;
-  if (plan.open.length === 0 || windowId === undefined) return { managed, ...(group ? { group } : {}) };
+  if (plan.open.length === 0 || windowId === undefined) return { managed, opened, ...(group ? { group } : {}) };
 
   // Firefox rejects an index inside the pinned tabs instead of clamping like Chrome.
   const pinnedCount = (await chrome.tabs.query({ windowId, pinned: true })).length;
@@ -251,9 +255,11 @@ async function openTabs(plan: SyncPlan, settings: Settings): Promise<{ managed: 
     if (tabId === undefined) return;
     created.push(tabId);
     managed[tabId] = { prId: item.id, key: item.key };
+    opened[item.id] = tabId;
   });
+  await writeSession({ opened });
   const [first, ...rest] = created;
-  if (first === undefined) return { managed, ...(group ? { group } : {}) };
+  if (first === undefined) return { managed, opened, ...(group ? { group } : {}) };
   const tabIds: [number, ...number[]] = [first, ...rest];
 
   // The group is gone if this sync just closed its last tab.
@@ -264,7 +270,7 @@ async function openTabs(plan: SyncPlan, settings: Settings): Promise<{ managed: 
     await chrome.tabGroups.update(groupId, { title: settings.groupName, color: settings.groupColor });
   }
   await chrome.tabGroups.move(groupId, { index: pinnedCount }).catch(() => {});
-  return { managed, group };
+  return { managed, opened, group };
 }
 
 // A discarded tab keeps the title and favicon it had, so it's discarded
@@ -289,7 +295,7 @@ function readyToDiscard(tabId: number, url: string): Promise<boolean> {
       if (id === tabId && hasPageTitle(tab)) finish(true);
     };
     const timer = setTimeout(() => {
-      chrome.tabs.get(tabId).then((tab) => finish(!!tab.url), () => finish(false));
+      chrome.tabs.get(tabId).then((tab) => finish(prKey(tab.url) !== undefined), () => finish(false));
     }, PAGE_TITLE_TIMEOUT_MS);
     chrome.tabs.onUpdated.addListener(onUpdated);
     chrome.tabs.get(tabId).then((tab) => hasPageTitle(tab) && finish(true), () => finish(false));
@@ -341,29 +347,26 @@ async function tabRemoved(tabId: number, isWindowClosing: boolean): Promise<void
   if (entry) bufferEvent({ kind: "removed", entry, isWindowClosing });
 }
 
-async function tabUpdated(tabId: number, changeInfo: chrome.tabs.TabChangeInfo): Promise<void> {
+async function tabGroupChanged(tabId: number, groupId: number | undefined): Promise<void> {
   const session = await readSession();
   const entry = session.managed[tabId];
   const ourGroupId = session.group?.groupId;
 
-  if (changeInfo.groupId !== undefined) {
-    if (entry && changeInfo.groupId !== ourGroupId) {
-      await forgetManaged(tabId, session.managed);
-      bufferEvent({ kind: "ungrouped", entry });
-    } else if (!entry && changeInfo.groupId === ourGroupId) {
-      await sync();
-    }
-    return;
+  if (entry && groupId !== ourGroupId) {
+    await forgetManaged(tabId, session.managed);
+    bufferEvent({ kind: "ungrouped", entry });
+  } else if (!entry && groupId === ourGroupId) {
+    await sync();
   }
-  if (entry && changeInfo.url && prKey(changeInfo.url) !== entry.key) await forgetManaged(tabId, session.managed);
 }
 
 async function tabReplaced(addedTabId: number, removedTabId: number): Promise<void> {
-  const { managed } = await readSession();
-  const entry = managed[removedTabId];
-  if (!entry) return;
-  const { [removedTabId]: _, ...rest } = managed;
-  await writeSession({ managed: { ...rest, [addedTabId]: entry } });
+  const { managed, opened } = await readSession();
+  const renumbered = Object.fromEntries(
+    Object.entries(opened).map(([prId, tabId]) => [prId, tabId === removedTabId ? addedTabId : tabId])
+  );
+  const { [removedTabId]: entry, ...rest } = managed;
+  await writeSession({ opened: renumbered, managed: entry ? { ...rest, [addedTabId]: entry } : managed });
 }
 
 async function forgetManaged(tabId: number, managed: Record<string, ManagedTab>): Promise<ManagedTab | undefined> {
@@ -390,7 +393,7 @@ async function groupRemoved(group: chrome.tabGroups.TabGroup, isWindowClosing: b
 async function settingsChanged(previous: Settings): Promise<void> {
   const [settings, session] = await Promise.all([loadSettings(), readSession()]);
   if (previous.liveGroup && !settings.liveGroup) {
-    await writeSession({ managed: {}, pendingRemoval: {} });
+    await writeSession({ managed: {}, opened: {}, pendingRemoval: {} });
     await chrome.alarms.clear(REMOVAL_ALARM);
   }
   const groupChanged = previous.groupName !== settings.groupName || previous.groupColor !== settings.groupColor;
@@ -436,9 +439,10 @@ async function handle(request: Request): Promise<InboxView | undefined> {
       return undefined;
     case "reopen-pr":
       return serialized(async () => {
-        const { dismissed } = await readLocal();
+        const [{ dismissed }, { opened }] = await Promise.all([readLocal(), readSession()]);
         const { [request.prId]: _, ...rest } = dismissed;
-        await writeLocal({ dismissed: rest });
+        const { [request.prId]: _tab, ...otherOpened } = opened;
+        await Promise.all([writeLocal({ dismissed: rest }), writeSession({ opened: otherOpened })]);
         await sync();
         return readView();
       });
@@ -450,7 +454,7 @@ async function handle(request: Request): Promise<InboxView | undefined> {
       });
     case "reopen-group":
       return serialized(async () => {
-        await Promise.all([writeLocal({ dismissed: {} }), writeSession({ groupStatus: { kind: "empty" } })]);
+        await Promise.all([writeLocal({ dismissed: {} }), writeSession({ groupStatus: { kind: "empty" }, opened: {} })]);
         await sync();
         return readView();
       });

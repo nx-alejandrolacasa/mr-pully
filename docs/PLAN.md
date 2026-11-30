@@ -273,6 +273,7 @@ of changing them while running:
 | --- | --- | --- |
 | `managed` | session | `tabId → { prId, key }` for tabs the extension opened or adopted (the key lets it check the tab is still on that PR after the PR leaves the inbox) |
 | `group` | session | `{ groupId, windowId }` of our group, so group events and renames are matched by id |
+| `opened` | session | `prId → tabId` of the tab the extension opened for it; no second tab while that one exists, whatever its URL or group |
 | `closingByUs` | session | tab ids the extension is closing, so `onRemoved` doesn't treat them as dismissals |
 | `pendingRemoval` | session | `prId → removeAt` |
 | `groupStatus` | session | `ok` · `empty` (no group because it has no tabs — ours or the user's last close) · `lost` (group closed by user) · `renamed` (with the new title) · `duplicate` |
@@ -311,8 +312,9 @@ and tab ids to close.
    (by index) is adopted and the other is treated as foreign. Adopting a
    dismissed PR forgets the dismissal: putting it back in the group means
    you want it there.
-3. **Open**: for each tracked PR with no managed tab, not dismissed, and not
-   already open elsewhere →
+3. **Open**: for each tracked PR with no managed tab, not dismissed, not
+   already open elsewhere, and whose previously opened tab (`opened`) is
+   gone →
    `tabs.create({ url, windowId, active: false })`, discarded once the page
    has its own title (both browsers), then
    `tabs.group({ tabIds, groupId | createProperties: { windowId } })` and
@@ -362,9 +364,10 @@ Group events are matched by `group.groupId`, never by title.
     the dismissal, status `empty`. A group with one managed tab closed with
     "Close group" looks the same and is treated the same way; that's
     acceptable.
-- `tabs.onUpdated` with a `url` that no longer parses to the **same PR** →
-  stop managing it; no dismissal. Moving between `/files`, `/commits`, etc.
-  keeps it managed.
+- A managed tab whose URL no longer parses to the **same PR** (navigated by
+  you, or redirected somewhere `prs.ts` can't read) → the next sync stops
+  managing it and dismisses the PR; reopening it would repeat the redirect
+  on every sync. Moving between `/files`, `/commits`, etc. keeps it managed.
 - `tabs.onUpdated` with a `groupId` change: moved out of our group → stop
   managing it, no dismissal (the PR then counts as "open elsewhere", so it
   isn't duplicated). Moved into our group → adopted on the next sync. The

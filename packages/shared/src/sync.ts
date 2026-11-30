@@ -2,7 +2,7 @@
 // + stored state → the next state and the tabs to open or close. The
 // background only gathers the inputs and executes the result.
 
-import { activeDismissals, type Dismissals } from "./dismissals.ts";
+import { activeDismissals, dismissalOf, type Dismissals } from "./dismissals.ts";
 import { itemsIn, type PrItem } from "./inbox.ts";
 import { prKey } from "./prs.ts";
 import type { SectionId } from "./settings.ts";
@@ -13,6 +13,8 @@ export interface ManagedTab {
 }
 
 export type Managed = Record<string, ManagedTab>;
+
+export type OpenedTabs = Record<string, number>;
 
 export interface StoredGroup {
   groupId: number;
@@ -47,6 +49,7 @@ export interface SyncInput {
   tabs: readonly TabInfo[];
   groups: readonly GroupInfo[];
   managed: Managed;
+  opened: OpenedTabs;
   group: StoredGroup | undefined;
   groupStatus: GroupStatus;
   pendingRemoval: Record<string, number>;
@@ -59,6 +62,7 @@ export interface SyncInput {
 
 export interface SyncPlan {
   managed: Managed;
+  opened: OpenedTabs;
   group: StoredGroup | undefined;
   groupStatus: GroupStatus;
   pendingRemoval: Record<string, number>;
@@ -95,6 +99,7 @@ export function planSync(input: SyncInput): SyncPlan {
   const { now, graceMs } = input;
   const unchanged: SyncPlan = {
     managed: input.managed,
+    opened: input.opened,
     group: input.group,
     groupStatus: input.groupStatus,
     pendingRemoval: input.pendingRemoval,
@@ -134,6 +139,12 @@ export function planSync(input: SyncInput): SyncPlan {
   const dismissed = activeDismissals(input.dismissed, input.items);
 
   const managed = our ? managedTabsIn(our.id, input.managed, input.tabs) : {};
+  if (our) {
+    for (const { prId } of navigatedAway(our.id, input.managed, input.tabs)) {
+      const item = tracked.find((candidate) => candidate.id === prId);
+      if (item) dismissed[prId] = dismissalOf(item, now);
+    }
+  }
 
   const managedPrIds = () => new Set(Object.values(managed).map((entry) => entry.prId));
   if (our) {
@@ -169,13 +180,17 @@ export function planSync(input: SyncInput): SyncPlan {
 
   const openKeys = new Set(input.tabs.map((tab) => prKey(tab.url)).filter((key) => key !== undefined));
   const stillManaged = managedPrIds();
-  let open = tracked.filter((item) => !stillManaged.has(item.id) && !dismissed[item.id] && !openKeys.has(item.key));
+  const opened = Object.fromEntries(Object.entries(input.opened).filter(([, tabId]) => tabsById.has(tabId)));
+  let open = tracked.filter(
+    (item) => !stillManaged.has(item.id) && !dismissed[item.id] && !openKeys.has(item.key) && !(item.id in opened)
+  );
   const openInWindowId = our?.windowId ?? input.lastFocusedWindowId;
   const createGroup = !our && open.length > 0;
   if (openInWindowId === undefined || (createGroup && BLOCKING_STATUSES.has(groupStatus.kind))) open = [];
 
   return {
     managed,
+    opened,
     group,
     groupStatus,
     pendingRemoval,
@@ -188,15 +203,27 @@ export function planSync(input: SyncInput): SyncPlan {
 }
 
 // A tab without a URL yet is still loading its PR; dropping it would open
-// the PR again on every sync.
+// the PR again on every sync. Firefox reports about:blank until then.
+const isLoading = (tab: TabInfo) => tab.url === "" || tab.url === "about:blank";
+
 function managedTabsIn(groupId: number, managed: Managed, tabs: readonly TabInfo[]): Managed {
   const tabsById = new Map(tabs.map((tab) => [tab.id, tab]));
   return Object.fromEntries(
     Object.entries(managed).filter(([tabId, entry]) => {
       const tab = tabsById.get(Number(tabId));
-      return tab !== undefined && tab.groupId === groupId && (tab.url === "" || prKey(tab.url) === entry.key);
+      return tab !== undefined && tab.groupId === groupId && (isLoading(tab) || prKey(tab.url) === entry.key);
     })
   );
+}
+
+// Still in the group but on another page, by the user or by a redirect
+// prKey doesn't know. Reopening its PR would repeat the redirect on every sync.
+function navigatedAway(groupId: number, managed: Managed, tabs: readonly TabInfo[]): ManagedTab[] {
+  const tabsById = new Map(tabs.map((tab) => [tab.id, tab]));
+  return Object.entries(managed).flatMap(([tabId, entry]) => {
+    const tab = tabsById.get(Number(tabId));
+    return tab?.groupId === groupId && !isLoading(tab) && prKey(tab.url) !== entry.key ? [entry] : [];
+  });
 }
 
 export function nextRemovalAt(pendingRemoval: Record<string, number>): number | undefined {

@@ -3,11 +3,12 @@
 
 import type { Dismissals } from "./dismissals.ts";
 import type { Inbox } from "./inbox.ts";
-import type { GroupStatus, Managed, StoredGroup } from "./sync.ts";
+import type { GroupStatus, Managed, OpenedTabs, StoredGroup } from "./sync.ts";
 
 export interface SessionState {
   inbox: Inbox;
   managed: Managed;
+  opened: OpenedTabs;
   group?: StoredGroup;
   groupStatus: GroupStatus;
   closingByUs: number[];
@@ -24,6 +25,7 @@ export interface LocalState {
 const SESSION_DEFAULTS: SessionState = {
   inbox: { items: [], truncated: [] },
   managed: {},
+  opened: {},
   groupStatus: { kind: "empty" },
   closingByUs: [],
   pendingRemoval: {},
@@ -32,6 +34,7 @@ const SESSION_DEFAULTS: SessionState = {
 const SESSION_KEYS = [
   "inbox",
   "managed",
+  "opened",
   "group",
   "groupStatus",
   "closingByUs",

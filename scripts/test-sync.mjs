@@ -32,6 +32,7 @@ const plan = (overrides) =>
     tabs: [],
     groups: [],
     managed: {},
+    opened: {},
     group: undefined,
     groupStatus: { kind: "empty" },
     pendingRemoval: {},
@@ -274,6 +275,36 @@ for (const title of ["Pull requests (3)", "pull requests", "Pull*", "Pull reques
   const signedOut = plan({ items: [pr(1)], groups: [ourGroup], managed: { 10: managedTab(1) }, tabs: [tab(10, login, { groupId: 7 })] });
   assert.deepEqual(signedOut.managed, { 10: managedTab(1) });
   assert.deepEqual(opened(signedOut), []);
+}
+
+// A managed tab that left its PR (navigated, or redirected somewhere prKey
+// can't read) dismisses the PR; reopening it would loop on the redirect.
+{
+  const idp = "https://login.example.com/saml?RelayState=abc";
+  const redirected = plan({ items: [pr(1)], groups: [ourGroup], managed: { 10: managedTab(1) }, tabs: [tab(10, idp, { groupId: 7 })] });
+  assert.deepEqual(redirected.managed, {});
+  assert.deepEqual(opened(redirected), []);
+  assert.equal(redirected.dismissed.PR_1.headRefOid, "head");
+
+  const next = plan({ items: [pr(1)], groups: [ourGroup], dismissed: redirected.dismissed, tabs: [tab(10, idp, { groupId: 7 })] });
+  assert.deepEqual(opened(next), []);
+
+  const firefoxLoading = plan({ items: [pr(1)], groups: [ourGroup], managed: { 10: managedTab(1) }, tabs: [tab(10, "about:blank", { groupId: 7 })] });
+  assert.deepEqual(firefoxLoading.managed, { 10: managedTab(1) });
+  assert.deepEqual(firefoxLoading.dismissed, {});
+}
+
+// A PR isn't opened again while the tab opened for it exists, whatever
+// that tab's URL, group or managed state; once the tab is gone it is.
+{
+  const elsewhere = tab(10, "https://login.example.com/saml");
+  const alive = plan({ items: [pr(1), pr(2)], opened: { PR_1: 10 }, tabs: [elsewhere] });
+  assert.deepEqual(opened(alive), ["PR_2"]);
+  assert.deepEqual(alive.opened, { PR_1: 10 });
+
+  const closed = plan({ items: [pr(1)], opened: { PR_1: 10 } });
+  assert.deepEqual(opened(closed), ["PR_1"]);
+  assert.deepEqual(closed.opened, {});
 }
 
 // Group removal: window closed, whole group closed, or its last tab closed.
