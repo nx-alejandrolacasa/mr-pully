@@ -14,6 +14,7 @@ export interface SectionSettings {
 }
 
 export interface Settings {
+  paused: boolean;
   refreshMinutes: number;
   groupName: string;
   groupColor: GroupColor;
@@ -23,6 +24,7 @@ export interface Settings {
   staleDays: number;
   badgeColor: string;
   sections: Record<SectionId, SectionSettings>;
+  sectionOrder: SectionId[];
 }
 
 export const LIMITS = {
@@ -32,6 +34,7 @@ export const LIMITS = {
 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
+  paused: false,
   refreshMinutes: 2,
   groupName: "Pull requests",
   groupColor: "grey",
@@ -48,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
     action: { popup: true, badge: true, group: false },
     ready: { popup: true, badge: true, group: false },
   },
+  sectionOrder: [...SECTION_IDS],
 };
 
 export const SETTINGS_STORAGE_KEY = "settings";
@@ -69,12 +73,18 @@ function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
 
+function normalizeSectionOrder(value: unknown): SectionId[] {
+  const listed = Array.isArray(value) ? value.filter((id): id is SectionId => SECTION_IDS.includes(id)) : [];
+  return [...new Set([...listed, ...SECTION_IDS])];
+}
+
 export function normalizeSettings(value: unknown): Settings {
   const v = record(value);
   const d = DEFAULT_SETTINGS;
   const groupName = typeof v.groupName === "string" ? v.groupName.trim() : "";
   const sections = record(v.sections);
   return {
+    paused: bool(v.paused, d.paused),
     refreshMinutes: clampNumber(v.refreshMinutes, LIMITS.refreshMinutes, d.refreshMinutes),
     groupName: groupName || d.groupName,
     groupColor: GROUP_COLORS.find((c) => c === v.groupColor) ?? d.groupColor,
@@ -97,6 +107,7 @@ export function normalizeSettings(value: unknown): Settings {
         ];
       })
     ) as Record<SectionId, SectionSettings>,
+    sectionOrder: normalizeSectionOrder(v.sectionOrder),
   };
 }
 

@@ -40,6 +40,7 @@ opened yourself outside the group.
 
 | Setting | Default |
 | --- | --- |
+| Pause (no refreshes, no tab changes, badge shows `off`) | off |
 | Refresh every (minutes, 1–60) | 2 |
 | Hide your PRs not updated in N days (0 = never) | 30 |
 | Badge colour | blue (`#0969da`) |
@@ -48,6 +49,7 @@ opened yourself outside the group.
 | Open new PR tabs without loading them | on |
 | Wait before closing a finished PR tab (seconds, 0–600) | 30 (on Chrome, 1–29 act as 30) |
 | Per section: show in popup / count in badge / add to tab group | review sections everywhere; your own PRs in the popup; *Needs action* and *Ready to merge* also in the badge |
+| Section order in the popup (drag the rows) | GitHub's order |
 
 Turning the live group off leaves its tabs where they are; the extension just
 stops managing them. Changing the group name or colour updates the live group.

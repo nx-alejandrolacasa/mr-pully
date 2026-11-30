@@ -3,8 +3,10 @@ import { sectionsWith, type Settings } from "./settings.ts";
 import type { GroupStatus } from "./sync.ts";
 
 const WARNING_COLOR = "#d1570f";
+const PAUSED_TEXT = "off";
 
 export function badgeOf(inbox: Inbox, groupStatus: GroupStatus, settings: Settings): { text: string; warning: boolean } {
+  if (settings.paused) return { text: PAUSED_TEXT, warning: false };
   const groupBroken = settings.liveGroup && ["lost", "renamed", "duplicate"].includes(groupStatus.kind);
   if (isConfigError(inbox.error) || groupBroken) return { text: "!", warning: true };
   const count = itemsIn(inbox.items, sectionsWith(settings, "badge")).length;

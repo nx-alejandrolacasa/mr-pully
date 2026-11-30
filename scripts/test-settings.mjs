@@ -34,6 +34,16 @@ assert.equal(normalizeSettings({ groupColor: "cyan" }).groupColor, "cyan");
 assert.equal(normalizeSettings({ badgeColor: "#CF222E" }).badgeColor, "#CF222E");
 assert.equal(normalizeSettings({ badgeColor: "red" }).badgeColor, "#0969da");
 assert.equal(normalizeSettings({ badgeColor: "#fff" }).badgeColor, "#0969da");
+assert.deepEqual(normalizeSettings({ sectionOrder: ["ready", "bogus", "review", "ready"] }).sectionOrder, [
+  "ready",
+  "review",
+  "team",
+  "drafts",
+  "waiting",
+  "action",
+]);
+assert.deepEqual(normalizeSettings({ sectionOrder: "ready" }).sectionOrder, DEFAULT_SETTINGS.sectionOrder);
+assert.equal(normalizeSettings({ paused: true }).paused, true);
 assert.equal("token" in normalizeSettings({ token: "ghp_secret" }), false);
 
 assert.deepEqual([...sectionsWith(DEFAULT_SETTINGS, "group")], ["review", "team"]);

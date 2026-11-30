@@ -11,14 +11,14 @@ import {
   loadToken,
   saveSettings,
   saveToken,
-  SECTION_IDS,
+  type SectionId,
   type SectionSettings,
   type Settings,
 } from "./settings.ts";
 import { byId, el, localize, msg, relativeTime } from "./ui.ts";
 
 type NumberSetting = keyof typeof LIMITS;
-type BooleanSetting = "liveGroup" | "openDiscarded";
+type BooleanSetting = "paused" | "liveGroup" | "openDiscarded";
 
 const SECTION_FLAGS: (keyof SectionSettings)[] = ["popup", "badge", "group"];
 
@@ -29,7 +29,7 @@ export async function runOptions(): Promise<void> {
   settings = await loadSettings();
 
   for (const key of Object.keys(LIMITS) as NumberSetting[]) bindNumber(key);
-  for (const key of ["liveGroup", "openDiscarded"] as const) bindCheckbox(key);
+  for (const key of ["paused", "liveGroup", "openDiscarded"] as const) bindCheckbox(key);
   bindGroupName();
   bindGroupColor();
   bindBadgeColor();
@@ -95,27 +95,74 @@ function bindBadgeColor(): void {
 }
 
 function renderSectionsTable(): void {
-  const body = byId<HTMLTableSectionElement>("sections-body");
-  body.replaceChildren(
-    ...SECTION_IDS.map((id) => {
-      const row = el("tr");
-      row.append(el("th", undefined, msg(`section_${id}`)));
-      for (const flag of SECTION_FLAGS) {
-        const cell = el("td");
-        const input = el("input");
-        input.type = "checkbox";
-        input.checked = settings.sections[id][flag];
-        input.setAttribute("aria-label", `${msg(`section_${id}`)}: ${msg(`flag_${flag}`)}`);
-        input.addEventListener("change", () => {
-          const sections = { ...settings.sections, [id]: { ...settings.sections[id], [flag]: input.checked } };
-          void update({ sections });
-        });
-        cell.append(input);
-        row.append(cell);
-      }
-      return row;
-    })
-  );
+  byId<HTMLTableSectionElement>("sections-body").replaceChildren(...settings.sectionOrder.map(sectionRow));
+}
+
+let draggedRow: HTMLTableRowElement | undefined;
+
+function sectionRow(id: SectionId): HTMLTableRowElement {
+  const name = msg(`section_${id}`);
+  const row = el("tr");
+  row.dataset.section = id;
+  row.draggable = true;
+
+  const handle = el("button", "drag-handle", "⠿");
+  handle.type = "button";
+  handle.title = msg("moveSection", name);
+  handle.setAttribute("aria-label", msg("moveSection", name));
+  handle.addEventListener("keydown", (event) => {
+    const neighbour = event.key === "ArrowUp" ? row.previousElementSibling : event.key === "ArrowDown" ? row.nextElementSibling : null;
+    if (!neighbour) return;
+    event.preventDefault();
+    if (event.key === "ArrowUp") neighbour.before(row);
+    else neighbour.after(row);
+    handle.focus();
+    saveSectionOrder();
+  });
+  const handleCell = el("td");
+  handleCell.append(handle);
+  row.append(handleCell, el("th", undefined, name));
+
+  for (const flag of SECTION_FLAGS) {
+    const cell = el("td");
+    const input = el("input");
+    input.type = "checkbox";
+    input.checked = settings.sections[id][flag];
+    input.setAttribute("aria-label", `${name}: ${msg(`flag_${flag}`)}`);
+    input.addEventListener("change", () => {
+      const sections = { ...settings.sections, [id]: { ...settings.sections[id], [flag]: input.checked } };
+      void update({ sections });
+    });
+    cell.append(input);
+    row.append(cell);
+  }
+
+  row.addEventListener("dragstart", (event) => {
+    draggedRow = row;
+    row.classList.add("dragging");
+    // Firefox only starts a drag that carries data.
+    event.dataTransfer?.setData("text/plain", id);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  });
+  row.addEventListener("dragover", (event) => {
+    if (!draggedRow) return;
+    event.preventDefault();
+    if (draggedRow === row) return;
+    const { top, height } = row.getBoundingClientRect();
+    if (event.clientY < top + height / 2) row.before(draggedRow);
+    else row.after(draggedRow);
+  });
+  row.addEventListener("dragend", () => {
+    draggedRow = undefined;
+    row.classList.remove("dragging");
+    saveSectionOrder();
+  });
+  return row;
+}
+
+function saveSectionOrder(): void {
+  const rows = byId("sections-body").querySelectorAll<HTMLTableRowElement>("tr");
+  void update({ sectionOrder: [...rows].map((row) => row.dataset.section as SectionId) });
 }
 
 async function bindToken(): Promise<void> {

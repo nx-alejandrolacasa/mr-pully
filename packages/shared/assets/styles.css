@@ -498,7 +498,6 @@ table.sections td {
   text-align: center;
 }
 
-table.sections th:first-child,
 table.sections tbody th {
   text-align: left;
   font-weight: normal;
@@ -508,4 +507,19 @@ table.sections thead th {
   color: var(--fg-soft);
   font-size: 12px;
   font-weight: 600;
+}
+
+table.sections tbody tr {
+  cursor: grab;
+}
+
+table.sections tr.dragging {
+  opacity: 0.4;
+}
+
+button.drag-handle {
+  padding: 0 4px;
+  background: transparent;
+  color: var(--fg-soft);
+  cursor: grab;
 }

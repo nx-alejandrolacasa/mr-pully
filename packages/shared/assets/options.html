@@ -28,6 +28,10 @@
       <section>
         <h2 data-i18n="inboxHeading">Inbox</h2>
         <label class="setting">
+          <span data-i18n="pausedLabel">Pause Mr. Pully (no refreshes, no tab changes)</span>
+          <input id="paused-input" type="checkbox" />
+        </label>
+        <label class="setting">
           <span data-i18n="refreshMinutesLabel">Refresh every (minutes)</span>
           <input id="refreshMinutes-input" type="number" inputmode="numeric" step="1" />
         </label>
@@ -67,9 +71,11 @@
 
       <section>
         <h2 data-i18n="sectionsHeading">Sections</h2>
+        <p class="hint" data-i18n="sectionsHint">Drag the rows to change their order in the popup.</p>
         <table class="sections">
           <thead>
             <tr>
+              <th></th>
               <th></th>
               <th data-i18n="flag_popup">Popup</th>
               <th data-i18n="flag_badge">Badge</th>

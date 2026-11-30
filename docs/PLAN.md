@@ -202,6 +202,7 @@ into `!`.
 | Setting | Default |
 | --- | --- |
 | GitHub token: write-only password field (the saved token is never shown again, only "a token is saved"), *Save* / *Test* / *Remove*, stored under its own `token` key so the popup never loads it. "Test" button showing login + scopes from `X-OAuth-Scopes`; fine-grained tokens send no such header, so show "fine-grained token" instead of an empty list) | — |
+| Pause: no requests to GitHub, no tabs opened or closed, badge shows `off`; the popup keeps the last inbox with a *Resume* button | off |
 | Refresh interval (minutes, 1–60) | 2 |
 | Tab group name | `Pull requests` |
 | Tab group colour (`grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`) | `grey` |
@@ -211,6 +212,7 @@ into `!`.
 | Hide PRs not updated in N days | 30 |
 | Badge colour (native colour picker) | `#0969da` |
 | Per section: *Show in popup* / *Count in badge* / *Add to tab group* | see below |
+| Section order in the popup (`sectionOrder`, drag the rows or arrow keys on the handle) | as below |
 
 | Section | Popup | Badge | Group |
 | --- | :-: | :-: | :-: |

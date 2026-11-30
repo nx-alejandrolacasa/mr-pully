@@ -116,6 +116,7 @@ function refresh({ restart = false } = {}): Promise<void> {
   const seq = ++requestSeq;
   const run = (async () => {
     const [settings, token, session] = await Promise.all([loadSettings(), loadToken(), readSession()]);
+    if (settings.paused) return;
     if (session.retryAfter !== undefined && session.retryAfter > Date.now()) return;
     const result = await fetchInbox(token, sourcesFor(settings));
     await serialized(() => (seq === requestSeq ? applyFetch(result) : Promise.resolve()));
@@ -172,7 +173,7 @@ async function applyFetch(result: FetchResult): Promise<void> {
 
 async function sync(): Promise<void> {
   const [settings, session, local] = await Promise.all([loadSettings(), readSession(), readLocal()]);
-  if (!settings.liveGroup || session.inbox.fetchedAt === undefined) return;
+  if (settings.paused || !settings.liveGroup || session.inbox.fetchedAt === undefined) return;
   if (session.syncNotBefore !== undefined && Date.now() < session.syncNotBefore) return;
 
   const { tabs, groups, lastFocusedWindowId } = await readBrowser();

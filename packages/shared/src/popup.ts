@@ -5,7 +5,7 @@ import type { InboxError } from "./github.ts";
 import { SECTION_SOURCE, type PrItem } from "./inbox.ts";
 import { sendRequest, type InboxView, type Request } from "./messages.ts";
 import { prKey } from "./prs.ts";
-import { loadSettings, SECTION_IDS, type Settings } from "./settings.ts";
+import { loadSettings, saveSettings, type Settings } from "./settings.ts";
 import { byId, el, localize, msg, relativeTime } from "./ui.ts";
 
 const TOKEN_SETTINGS_URL = "https://github.com/settings/tokens";
@@ -53,13 +53,14 @@ function render(view: InboxView, settings: Settings): void {
   const { inbox } = view;
   byId("updated").textContent = inbox.fetchedAt ? msg("updatedAgo", relativeTime(inbox.fetchedAt)) : "";
   byId("skeleton").hidden = inbox.fetchedAt !== undefined || inbox.error !== undefined;
-  byId("reopen-group").hidden = !settings.liveGroup;
+  byId("reopen-group").hidden = !managesGroup(settings);
+  byId("refresh").hidden = settings.paused;
   renderBanners(view, settings);
 
   const sections = byId("sections");
   sections.replaceChildren();
   const truncated = new Set(inbox.truncated);
-  for (const id of SECTION_IDS) {
+  for (const id of settings.sectionOrder) {
     if (!settings.sections[id].popup) continue;
     const items = inbox.items.filter((item) => item.section === id);
     if (items.length === 0) continue;
@@ -118,7 +119,7 @@ function renderItem(item: PrItem): HTMLLIElement {
 function renderDismissed(dismissed: PrItem[], settings: Settings): void {
   const container = byId("dismissed");
   container.replaceChildren();
-  if (!settings.liveGroup || dismissed.length === 0) return;
+  if (!managesGroup(settings) || dismissed.length === 0) return;
   const rows = dismissed.map((item) => {
     const row = el("li", "dismissed-row");
     const title = el("span", "pr-title", item.title);
@@ -137,10 +138,11 @@ function renderBanners(view: InboxView, settings: Settings): void {
   banners.replaceChildren();
   const { inbox, groupStatus } = view;
 
+  if (settings.paused) banners.append(banner("note", msg("paused"), resumeButton(settings)));
   if (inbox.error) banners.append(errorBanner(inbox.error));
   if (inbox.ssoRequired) banners.append(banner("warning", msg("ssoRequired"), link(msg("authorize"), TOKEN_SETTINGS_URL)));
 
-  if (!settings.liveGroup) return;
+  if (!managesGroup(settings)) return;
   const name = settings.groupName;
   switch (groupStatus.kind) {
     case "lost":
@@ -170,6 +172,17 @@ function renderBanners(view: InboxView, settings: Settings): void {
       break;
     }
   }
+}
+
+function managesGroup(settings: Settings): boolean {
+  return settings.liveGroup && !settings.paused;
+}
+
+function resumeButton(settings: Settings): HTMLButtonElement {
+  const node = el("button", "secondary", msg("resume"));
+  node.type = "button";
+  node.addEventListener("click", () => void saveSettings({ ...settings, paused: false }));
+  return node;
 }
 
 function errorBanner(error: InboxError): HTMLElement {
